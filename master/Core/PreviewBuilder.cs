@@ -1179,13 +1179,34 @@ namespace TTG_Tools
             return new PreviewResult { Kind = PreviewKind.Text, Text = text };
         }
 
+        /// <summary>
+        /// True when a .lua/.lenc payload is encrypted: "LEn"/"LEo" header, or whole-file Blowfish (no header).
+        /// Methods.isLuaEncrypted counts everything that does not start with "Lua" as encrypted, including the
+        /// plain-text source scripts that Bone 2007 and Sam &amp; Max 2006-2007 ship; decrypting those turned the text into
+        /// noise (empty preview, "Lua scripts encrypted: Yes", every key tried). Blowfish output is never plain text
+        /// (NULs and control bytes in the first 4 KB), so a payload that reads as text is source, not encrypted.
+        /// </summary>
+        internal static bool IsEncryptedLua(byte[] data)
+        {
+            if (data == null || data.Length <= 4) return false;
+            if (data[0] == 0x1B && data[1] == 'L' && data[2] == 'E' && (data[3] == 'n' || data[3] == 'o')) return true;
+            return Methods.isLuaEncrypted(data) && !LooksLikePlainText(data);
+        }
+
         private static PreviewResult LuaPreview(byte[] data, byte[] key, int version)
         {
             byte[] content = data;
 
+            //Plain-text source scripts are shown as they are (see IsEncryptedLua).
+            if (!IsEncryptedLua(data) && !(data.Length > 4 && data[0] == 0x1B && data[1] == 'L' && data[2] == 'u' && data[3] == 'a'))
+            {
+                string plain = DecodeText(data);
+                if (plain != null) return new PreviewResult { Kind = PreviewKind.Text, Text = plain, Info = "Lua source" };
+            }
+
             try
             {
-                if (Methods.isLuaEncrypted(content))
+                if (IsEncryptedLua(content))
                 {
                     content = Methods.decryptLua((byte[])data.Clone(), key, version);
                 }

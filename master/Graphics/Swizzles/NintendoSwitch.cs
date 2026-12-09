@@ -1,6 +1,13 @@
-﻿// Original algorithm by gdkchan
-// Ported and improved (a tiny bit) by Stella/AboodXD
-// C# port by Sudakov Pavel
+﻿// Nintendo Switch (Tegra X1) block-linear swizzle, one mip level at a time.
+//
+// Layout: the surface is split in GOBs of 64 bytes x 8 rows (512 bytes). GOBs are stacked vertically in blocks of
+// "block height" GOBs; blocks are laid out left to right, then top to bottom. The block height of each mip is the
+// next power of two of ceil(rows / 8), at most 16 (rows = pixel rows, or 4x4 block rows for BCn).
+// Verified on The Wolf Among Us Remastered (Switch, NSX.18.3): every mip of the game's textures (BC1, BC3, A8 and
+// sizes down to 1x1) has exactly the size this gives, and swizzle(deswizzle(mip)) gives back the original bytes.
+//
+// Deswizzle returns the linear data with its exact size (no padding), so it can go straight into a DDS mip chain.
+// Swizzle returns the padded size the game stores (GetSwizzledMipSize).
 
 using System;
 
@@ -8,239 +15,135 @@ namespace TTG_Tools.Graphics.Swizzles
 {
     public class NintendoSwitch
     {
-        private static int[] bpps = { 4, 4, 4, 2, 2, 2, 1, 2, 8, 16, 16, 8, 8, 16, 16 };
-        private static int[,] xBases = { { 1, 2, 4, 8, 16 }, { 4, 3, 2, 1, 0 } };
-        private static int[,] padds = { { 1, 2, 4, 8, 16 }, { 64, 32, 16, 8, 4 } };
+        private const int GobWidth = 64;   // bytes
+        private const int GobHeight = 8;   // rows
+        private const int GobSize = 512;
+        private const int MaxBlockHeight = 16;
 
-        private static int GetData(int[,] mas, int bpp)
+        // Telltale surface code -> element size. BCn elements are 4x4 blocks.
+        private static bool GetFormat(int code, out int blockDim, out int bytesPerElement)
         {
-            for (int i = 0; i < mas.Length; i++)
-            {
-                for (int j = 0; j < mas.Length; j++)
-                {
-                    if (mas[i, j] == bpp)
-                    {
-                        return mas[++i, j];
-                    }
-                }
-            }
+            blockDim = 1;
+            bytesPerElement = 0;
 
-            return 0;
-        }
-
-        private static int GetBpp(int[] bpps, int code)
-        {
             switch (code)
             {
-                case 0x40: // BC1
-                case 0x43: // BC4
-                    return bpps[8];
+                case 0x00: bytesPerElement = 4; return true;  // ARGB8888
+                case 0x04: bytesPerElement = 2; return true;  // ARGB4444
+                case 0x10:                                    // A8
+                case 0x11: bytesPerElement = 1; return true;  // IL8 / L8
+                case 0x25: bytesPerElement = 16; return true; // RGBA 32F
 
-                case 0x41: // BC2
-                    return bpps[9];
+                case 0x40:                                    // BC1
+                case 0x43: blockDim = 4; bytesPerElement = 8; return true;  // BC4
 
-                case 0x42: // BC3
-                case 0x44: // BC5
-                case 0x45: // BC6
-                case 0x46: // BC7
-                    return bpps[10];
-            }
-            return 0;
-        }
-
-        private static int RoundSize(int size, int pad)
-        {
-            int mark = pad - 1;
-
-            if((size & mark) != 0)
-            {
-                size &= ~mark;
-                size += pad;
+                case 0x41:                                    // BC2
+                case 0x42:                                    // BC3
+                case 0x44:                                    // BC5
+                case 0x45:                                    // BC6
+                case 0x46: blockDim = 4; bytesPerElement = 16; return true; // BC7
             }
 
-            return size;
+            return false;
         }
 
-        private static int pow2RoundUp(int v)
+        private static void GetDims(int width, int height, int blockDim, out int elementsWide, out int rows)
         {
-            v--;
-
-            v |= (v++) >> 1;
-            v |= v >> 2;
-            v |= v >> 4;
-            v |= v >> 8;
-            v |= v >> 16;
-
-            return v + 1;
+            width = Math.Max(1, width);
+            height = Math.Max(1, height);
+            elementsWide = (width + blockDim - 1) / blockDim;
+            rows = (height + blockDim - 1) / blockDim;
         }
 
-        private static bool isPow2(int v)
+        private static int GetBlockHeight(int rows)
         {
-            return (v != 0) && ((v & (v - 1)) == 0);
+            int bh = 1;
+            while (bh < MaxBlockHeight && bh * GobHeight < rows) bh *= 2;
+            return bh;
         }
 
-        private static int CountZeros(int v)
+        private static int RoundUp(int value, int multiple)
         {
-            int numZeros = 0;
-
-            for (int i = 0; i < 32; i++)
-            {
-                if ((v & (1 << i)) != 0)
-                    break;
-
-                numZeros++;
-            }
-
-            return numZeros;
+            return (value + multiple - 1) / multiple * multiple;
         }
 
-        private static int getAddress(int x, int y, int xb, int yb, int width, int xBase)
+        /// <summary>True when the surface code is one this module can (de)swizzle.</summary>
+        public static bool IsSupportedFormat(int code)
         {
-            int xCnt = xBase;
-            int yCnt = 1;
-            int xUsed = 0;
-            int yUsed = 0;
-            int address = 0;
-
-            int xMask = 0;
-            int yMask = 0;
-
-            while((xUsed < xBase + 2) && (xUsed + xCnt < xb))
-            {
-                xMask = (1 << xCnt) - 1;
-                yMask = (1 << yCnt) - 1;
-
-                address |= (x & xMask) << xUsed + yUsed;
-                address |= (y & yMask) << xUsed + yUsed + xCnt;
-
-                x >>= xCnt;
-                y >>= yCnt;
-
-                xUsed += xCnt;
-                yUsed += yCnt;
-
-                xCnt = Math.Max(Math.Min(xb - xUsed, 1), 0);
-                yCnt = Math.Max(Math.Min(yb - yUsed, yCnt << 1), 0);
-            }
-
-            address |= (x + y * (width >> xUsed)) << (xUsed + yUsed);
-
-            return address;
+            int b, e;
+            return GetFormat(code, out b, out e);
         }
 
-        private static int GetRequiredSwizzledSize(int originWidth, int originHeight, int bpp, int paddedWidth, int xb, int yb, int xBase)
+        /// <summary>Size in bytes of the linear (DDS) data of one mip.</summary>
+        public static int GetLinearMipSize(int width, int height, int code)
         {
-            int maxPos = 0;
-
-            for (int y = 0; y < originHeight; y++)
-            {
-                for (int x = 0; x < originWidth; x++)
-                {
-                    int pos = getAddress(x, y, xb, yb, paddedWidth, xBase) * bpp;
-
-                    if (pos > maxPos)
-                    {
-                        maxPos = pos;
-                    }
-                }
-            }
-
-            return maxPos + bpp;
+            int blockDim, bpe;
+            if (!GetFormat(code, out blockDim, out bpe)) return 0;
+            int ew, rows;
+            GetDims(width, height, blockDim, out ew, out rows);
+            return ew * rows * bpe;
         }
 
+        /// <summary>Size in bytes of one swizzled mip as the Switch stores it (GOB and block-height padding).</summary>
         public static int GetSwizzledMipSize(int width, int height, int code)
         {
-            int bpp = GetBpp(bpps, code);
-
-            if (bpp == 0)
-            {
-                return 0;
-            }
-
-            int originWidth = width;
-            int originHeight = height;
-
-            if (code >= 0x40 && code <= 0x46)
-            {
-                originHeight = (originHeight + 3) / 4;
-                originWidth = (originWidth + 3) / 4;
-            }
-
-            int xb = CountZeros(pow2RoundUp(originWidth));
-            int yb = CountZeros(pow2RoundUp(originHeight));
-
-            int hh = pow2RoundUp(originHeight) >> 1;
-
-            if (!isPow2(originHeight) && (originHeight <= (hh + (hh / 3))) && (yb > 3))
-            {
-                yb--;
-            }
-
-            int paddedWidth = RoundSize(originWidth, GetData(padds, bpp));
-            int xBase = GetData(xBases, bpp);
-
-            return GetRequiredSwizzledSize(originWidth, originHeight, bpp, paddedWidth, xb, yb, xBase);
+            int blockDim, bpe;
+            if (!GetFormat(code, out blockDim, out bpe)) return 0;
+            int ew, rows;
+            GetDims(width, height, blockDim, out ew, out rows);
+            int bh = GetBlockHeight(rows);
+            int widthBytes = RoundUp(ew * bpe, GobWidth);
+            int heightRows = RoundUp(rows, GobHeight * bh);
+            return widthBytes * heightRows;
         }
 
+        // Offset in the swizzled surface of byte x of row y.
+        private static int GetAddress(int x, int y, int bh, int gobsPerRow)
+        {
+            int blockRow = y / (GobHeight * bh);
+            int offset = blockRow * gobsPerRow * bh * GobSize
+                       + (x / GobWidth) * bh * GobSize
+                       + ((y % (GobHeight * bh)) / GobHeight) * GobSize;
+            offset += ((x % 64) / 32) * 256 + ((y % 8) / 2) * 64 + ((x % 32) / 16) * 32 + (y % 2) * 16 + (x % 16);
+            return offset;
+        }
+
+        /// <summary>
+        /// deswizzle = true: swizzled mip -> linear mip (exact size). deswizzle = false: linear mip -> swizzled mip
+        /// (padded size). Unknown surface codes are returned unchanged.
+        /// </summary>
         public static byte[] NintendoSwizzle(byte[] content, int width, int height, int code, bool deswizzle)
         {
-            int pos_ = 0;
-            int bpp = GetBpp(bpps, code);
+            int blockDim, bpe;
+            if (content == null || !GetFormat(code, out blockDim, out bpe)) return content;
 
-            if (bpp == 0)
+            int ew, rows;
+            GetDims(width, height, blockDim, out ew, out rows);
+            int bh = GetBlockHeight(rows);
+            int widthBytes = ew * bpe;
+            int gobsPerRow = RoundUp(widthBytes, GobWidth) / GobWidth;
+            int linearSize = widthBytes * rows;
+            int swizzledSize = GetSwizzledMipSize(width, height, code);
+
+            byte[] result = new byte[deswizzle ? linearSize : swizzledSize];
+
+            // 16 consecutive bytes of a row are always contiguous in a GOB, so copy in 16-byte runs.
+            for (int y = 0; y < rows; y++)
             {
-                return content;
-            }
-
-            int origin_width = width;
-            int origin_height = height;
-
-            if(code >= 0x40 && code <= 0x46)
-            {
-                origin_height = (origin_height + 3) / 4;
-                origin_width = (origin_width + 3) / 4;
-            }
-
-            int xb = CountZeros(pow2RoundUp(origin_width));
-            int yb = CountZeros(pow2RoundUp(origin_height));
-
-            int hh = pow2RoundUp(origin_height) >> 1;
-
-            if (!isPow2(origin_height) && (origin_height <= (hh + (hh / 3))) && (yb > 3))
-                yb--;
-
-            width = RoundSize(origin_width, GetData(padds, bpp));
-
-            int xBase = GetData(xBases, bpp);
-
-            int requiredSwizzledSize = GetRequiredSwizzledSize(origin_width, origin_height, bpp, width, xb, yb, xBase);
-
-            int resultLength = deswizzle ? content.Length : Math.Max(content.Length, requiredSwizzledSize);
-
-            byte[] result = new byte[resultLength];
-
-            for(int y = 0; y < origin_height; y++)
-            {
-                for(int x = 0; x < origin_width; x++)
+                for (int x = 0; x < widthBytes; x += 16)
                 {
-                    int pos = getAddress(x, y, xb, yb, width, xBase) * bpp;
+                    int run = Math.Min(16, widthBytes - x);
+                    int swz = GetAddress(x, y, bh, gobsPerRow);
+                    int lin = y * widthBytes + x;
 
                     if (deswizzle)
                     {
-                        if ((pos_ + bpp <= result.Length) && (pos + bpp <= content.Length))
-                        {
-                            Array.Copy(content, pos, result, pos_, bpp);
-                        }
+                        if (swz + run <= content.Length) Array.Copy(content, swz, result, lin, run);
                     }
                     else
                     {
-                        if ((pos + bpp <= result.Length) && (pos_ + bpp <= content.Length))
-                        {
-                            Array.Copy(content, pos_, result, pos, bpp);
-                        }
+                        if (lin + run <= content.Length) Array.Copy(content, lin, result, swz, run);
                     }
-
-                    pos_ += bpp;
                 }
             }
 

@@ -1741,7 +1741,10 @@ namespace TTG_Tools.Graphics
 
                     int checkMip = Methods.CalculateMip(tex.Width, tex.Height, tex.TextureFormat);
 
-                    if (checkMip > 1 && Encoding.ASCII.GetString(check_header) != "ERTM") checkMip -= 2;
+                    // Block-compressed chains stop at 4x4, so two mips less. Switch uncompressed surfaces (A8, IL8,
+                    // ARGB8888, ARGB4444) keep the full chain down to 1x1, as in the game's own files.
+                    bool switchFullChain = tex.platform.platform == 15 && NintendoSwitch.IsSupportedFormat((int)tex.TextureFormat) && tex.TextureFormat < 0x40;
+                    if (checkMip > 1 && Encoding.ASCII.GetString(check_header) != "ERTM" && !switchFullChain) checkMip -= 2;
 
                     tex.Mip = checkMip <= tex.Mip ? checkMip : tex.Mip;
                     tex.Tex.MipCount = tex.Mip;
@@ -3120,8 +3123,11 @@ namespace TTG_Tools.Graphics
 
             if(tex.platform.platform == 15) //For Nintendo Switch
             {
+                // Mips are stored largest first, each one block-linear swizzled and padded (MipSize = padded size).
+                // Deswizzled mips have the exact linear size, so the DDS is rebuilt with those sizes (no gaps).
                 int w = tex.Width;
                 int h = tex.Height;
+                int linearTotal = 0;
 
                 for (int i = 0; i < tex.Tex.MipCount; i++)
                 {
@@ -3129,12 +3135,19 @@ namespace TTG_Tools.Graphics
                     Array.Copy(binContent, tmpPoz, tex.Tex.Textures[i].Block, 0, tex.Tex.Textures[i].Block.Length);
                     tex.Tex.Textures[i].Block = NintendoSwitch.NintendoSwizzle(tex.Tex.Textures[i].Block, w, h, (int)tex.TextureFormat, true);
                     tmpPoz += (uint)tex.Tex.Textures[i].MipSize;
-
-                    Array.Copy(tex.Tex.Textures[i].Block, 0, tex.Tex.Content, texPoz, tex.Tex.Textures[i].Block.Length);
-                    texPoz += tex.Tex.Textures[i].MipSize;
+                    linearTotal += tex.Tex.Textures[i].Block.Length;
 
                     if (w > 1) w /= 2;
                     if (h > 1) h /= 2;
+                }
+
+                tex.Tex.Content = new byte[header.Length + linearTotal];
+                Array.Copy(header, 0, tex.Tex.Content, 0, header.Length);
+
+                for (int i = 0; i < tex.Tex.MipCount; i++)
+                {
+                    Array.Copy(tex.Tex.Textures[i].Block, 0, tex.Tex.Content, texPoz, tex.Tex.Textures[i].Block.Length);
+                    texPoz += tex.Tex.Textures[i].Block.Length;
                 }
             }
             else

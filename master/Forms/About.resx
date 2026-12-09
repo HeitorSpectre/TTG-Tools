@@ -187,6 +187,10 @@ Maybe some games doesn't work.
 ===
 [Version history]
 
+v.1.16.4 (08.12.2026)
++ Auto(De)Packer:
+Added support for The Wolf Among Us - Remastered (Nintendo Switch) textures.
+
 v.1.16.3 (04.11.2026)
 + Archive Unpacker:
 Added an audio player to the preview: .aud (Ogg Vorbis), .vox (Speex) and FMOD sound banks (FSB4 and FSB5 with MP3 or Vorbis) play with a waveform and a seek bar.

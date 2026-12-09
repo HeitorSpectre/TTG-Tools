@@ -626,7 +626,7 @@ namespace TTG_Tools
                 try
                 {
                     byte[] bytes = ReadPreviewBytes(arc1, file1, arc2, file2, currentKey);
-                    if (bytes == null || !Methods.isLuaEncrypted(bytes)) return -1;
+                    if (bytes == null || !PreviewBuilder.IsEncryptedLua(bytes)) return -1;
                     return FindLuaGameIndex(bytes, version, selected);
                 }
                 catch
@@ -1025,7 +1025,7 @@ namespace TTG_Tools
 
                             byte[] tmp = getTtarchFile(ttarch, ttarch.files[f], key, ttarch.chunkSize * 1024, br);
 
-                            ttarch.isEncryptedLua = Methods.isLuaEncrypted(tmp);
+                            ttarch.isEncryptedLua = PreviewBuilder.IsEncryptedLua(tmp);
                         }
 
                         string ext = Methods.GetExtension(ttarch.files[f].fileName);
@@ -1554,7 +1554,7 @@ namespace TTG_Tools
                                         {
                                             byte[] lua = getTtarch2File(ttarch2, ttarch2.files[i], key, br);
 
-                                            ttarch2.isEncryptedLua = Methods.isLuaEncrypted(lua);
+                                            ttarch2.isEncryptedLua = PreviewBuilder.IsEncryptedLua(lua);
                                         }
                                     }
 
@@ -1630,7 +1630,7 @@ namespace TTG_Tools
 
                                     if (tmp != null)
                                     {
-                                        ttarch2.isEncryptedLua = Methods.isLuaEncrypted(tmp);
+                                        ttarch2.isEncryptedLua = PreviewBuilder.IsEncryptedLua(tmp);
                                     }
                                 }
                             }
@@ -2813,7 +2813,7 @@ namespace TTG_Tools
                     if (bytes == null) return null;
 
                     byte[] previewKey = archKey;
-                    if (tryOtherKeys && IsLuaFileName(fileName) && Methods.isLuaEncrypted(bytes) && !LuaDecryptsWith(bytes, archKey, luaVersion))
+                    if (tryOtherKeys && IsLuaFileName(fileName) && PreviewBuilder.IsEncryptedLua(bytes) && !LuaDecryptsWith(bytes, archKey, luaVersion))
                     {
                         luaGame = FindLuaGameIndex(bytes, luaVersion, selectedGame);
                         if (luaGame >= 0) previewKey = MainMenu.gamelist[luaGame].key;
