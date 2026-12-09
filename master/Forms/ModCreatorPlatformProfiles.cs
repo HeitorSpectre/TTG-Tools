@@ -876,6 +876,35 @@ namespace TTG_Tools
                         MakeLayout("WalkingDead403", "WalkingDead403", "WalkingDead403", 1620, "bootable"),
                         MakeLayout("WalkingDead404", "WalkingDead404", "WalkingDead404", 1620, "bootable")
                     }),
+                //Same sets as the PC version plus the Switch patch sets. ReFablesPatch101-105 (priority 40) carry their
+                //own copies of the episode texts (.landb) and the NX set (localization) the Switch button maps
+                //(.imap): a file only wins over them from a set with the same logical name, so edit those files there.
+                new PlatformProfile("The Wolf Among Us - Remastered", "The Wolf Among Us", "Switch", "Fables_nx_", "_resdesc_50_", 2, false, false, DescriptorMode.PlainText, Compression.Zlib,
+                    new List<ModLayoutOption>
+                    {
+                        MakeLayout("Boot", "Boot", "Boot", 45, "bootable"),
+                        MakeLayout("Menu", "Menu", "Menu", 45, "bootable"),
+                        MakeLayout("Project", "Project", "Project", 45, "constant"),
+                        MakeLayout("NX", "NX", "NX", 45, "localization"),
+                        MakeLayout("Fables101", "Fables101", "Fables101", 45, "bootable"),
+                        MakeLayout("Fables102", "Fables102", "Fables102", 45, "bootable"),
+                        MakeLayout("Fables103", "Fables103", "Fables103", 45, "bootable"),
+                        MakeLayout("Fables104", "Fables104", "Fables104", 45, "bootable"),
+                        MakeLayout("Fables105", "Fables105", "Fables105", 45, "bootable"),
+                        MakeLayout("ReBase", "ReBase", "ReBase", 45, "constant"),
+                        MakeLayout("ReBasePatch", "ReBasePatch", "ReBasePatch", 45, "constant"),
+                        MakeLayout("ReFables101", "ReFables101", "ReFables101", 45, "bootable"),
+                        MakeLayout("ReFables102", "ReFables102", "ReFables102", 45, "bootable"),
+                        MakeLayout("ReFables103", "ReFables103", "ReFables103", 45, "bootable"),
+                        MakeLayout("ReFables104", "ReFables104", "ReFables104", 45, "bootable"),
+                        MakeLayout("ReFables105", "ReFables105", "ReFables105", 45, "bootable"),
+                        MakeLayout("ReFablesPatch101", "ReFablesPatch101", "ReFablesPatch101", 45, "bootable"),
+                        MakeLayout("ReFablesPatch102", "ReFablesPatch102", "ReFablesPatch102", 45, "bootable"),
+                        MakeLayout("ReFablesPatch103", "ReFablesPatch103", "ReFablesPatch103", 45, "bootable"),
+                        MakeLayout("ReFablesPatch104", "ReFablesPatch104", "ReFablesPatch104", 45, "bootable"),
+                        MakeLayout("ReFablesPatch105", "ReFablesPatch105", "ReFablesPatch105", 45, "bootable"),
+                        MakeLayout("ReMenu", "ReMenu", "ReMenu", 45, "bootable")
+                    }),
                 new PlatformProfile("The Walking Dead: Season One", "The Walking Dead: Season One", "PS Vita", "WalkingDeadGold_vita_", "_resourcedescriptions_500_", 1, false, false, DescriptorMode.PlainText, Compression.Zlib,
                     new List<ModLayoutOption>
                     {
