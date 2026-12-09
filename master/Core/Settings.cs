@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Xml;
 using System.Xml.Serialization;
@@ -130,10 +131,57 @@ namespace TTG_Tools
             }
         }
 
+        //Games added after v.1.16.3 at the end of the list, before the list was put back in release order.
+        //Configs saved before encKeyGame existed store a position in that old list (1.16.3 / 1.16.4).
+        private static readonly string[] LegacyTailGames =
+        {
+            "Sam & Max 102: Situation Comedy (Demo 2007)",
+            "Sam & Max 103: The Mole, The Mob, and the Meatball (Demo 2007)",
+            "Sam & Max 104: Abe Lincoln Must Die! (Demo 2007)",
+            "Sam & Max 105: Reality 2.0 (Demo 2007)",
+            "Sam & Max 106: Bright Side of the Moon (Demo 2007)",
+            "Bone: The Great Cow Race (German 2007)"
+        };
+
+        /// <summary>
+        /// Points encKeyIndex at the saved game in the current list: by name (encKeyGame) when the config has
+        /// one, otherwise by translating the position of the old list. Does nothing before the list is built.
+        /// </summary>
+        public static void ResolveGameKey(Settings settings)
+        {
+            var list = MainMenu.gamelist;
+            if (settings == null || list == null || list.Count == 0) return;
+
+            if (!String.IsNullOrEmpty(settings.encKeyGame))
+            {
+                int byName = list.FindIndex(g => g.gamename == settings.encKeyGame);
+                if (byName >= 0) settings.encKeyIndex = byName;
+                return;
+            }
+
+            if (settings.encKeyIndex < 0) return;
+
+            var legacy = new List<string>();
+            foreach (var g in list)
+                if (Array.IndexOf(LegacyTailGames, g.gamename) < 0) legacy.Add(g.gamename);
+            legacy.AddRange(LegacyTailGames);
+
+            if (settings.encKeyIndex >= legacy.Count) return;
+            int moved = list.FindIndex(g => g.gamename == legacy[settings.encKeyIndex]);
+            if (moved >= 0)
+            {
+                settings.encKeyIndex = moved;
+                settings.encKeyGame = list[moved].gamename;
+            }
+        }
+
         private static void SerializeTo(Settings settings, string path)
         {
             if (settings == null)
                 throw new ArgumentNullException("settings");
+
+            if (settings.encKeyIndex >= 0 && settings.encKeyIndex < MainMenu.gamelist.Count)
+                settings.encKeyGame = MainMenu.gamelist[settings.encKeyIndex].gamename;
 
             lock (SaveLock)
             {
@@ -192,6 +240,7 @@ namespace TTG_Tools
                 using (XmlReader reader = new XmlTextReader(path))
                 {
                     settings = (Settings)xmlS.Deserialize(reader);
+                    ResolveGameKey(settings);
                     return settings != null;
                 }
             }
@@ -663,6 +712,11 @@ namespace TTG_Tools
                 _encKeyIndex = value;
             }
         }
+
+        //Name of the selected game (MainMenu.gamelist[encKeyIndex].gamename). Written on every save so the
+        //selection survives changes in the order of the game list; see ResolveGameKey.
+        [XmlAttribute("encKeyGame")]
+        public string encKeyGame { get; set; }
 
         [XmlAttribute("versionEnc")]
         public int versionEnc
