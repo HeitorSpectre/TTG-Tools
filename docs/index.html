@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7f8">
+  <meta name="description" content="Переклад інтерфейсу TTG Tools.">
+  <title>TTG Tools — переклад</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="TTG Tools — переклад">
+      <span class="brand-mark">TTG</span>
+      <span>Tools <span class="brand-muted">/ переклад</span></span>
+    </a>
+    <a class="repo-link" href="https://github.com/danils0/TTG-Tools/tree/feature/archive-unpacker-multi-open/master/Languages" target="_blank" rel="noreferrer">Мовні файли на GitHub <span aria-hidden="true">↗</span></a>
+  </header>
+
+  <main class="page">
+    <section class="intro">
+      <p class="eyebrow">Локалізація TTG Tools</p>
+      <h1>Переклад інтерфейсу</h1>
+      <p class="intro-text">Англійський оригінал і переклад поруч. Зміни зберігаються у цьому браузері, а готовий мовний файл можна завантажити та додати до репозиторію.</p>
+    </section>
+
+    <section class="workspace" aria-label="Налаштування перекладу">
+      <div class="workspace-top">
+        <div class="field language-field">
+          <label for="target-language">Мова перекладу</label>
+          <select id="target-language">
+            <option value="uk">Українська — новий переклад</option>
+            <option value="de">Deutsch</option>
+            <option value="es-419">Español (Latinoamérica)</option>
+            <option value="es-ES">Español (España)</option>
+            <option value="fr">Français</option>
+            <option value="it">Italiano</option>
+            <option value="ja">日本語</option>
+            <option value="pt-BR">Português (Brasil)</option>
+            <option value="pt-PT">Português (Portugal)</option>
+            <option value="ru">Русский</option>
+            <option value="tr">Türkçe</option>
+            <option value="zh-CN">简体中文</option>
+            <option value="zh-TW">繁體中文</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="language-name">Назва мови у програмі</label>
+          <input id="language-name" type="text" value="Українська" maxlength="80">
+        </div>
+        <div class="field code-field">
+          <label for="language-code">Код файлу</label>
+          <input id="language-code" type="text" value="uk" maxlength="12" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="translator-name">Автор перекладу</label>
+          <input id="translator-name" type="text" value="" maxlength="100" placeholder="Необов’язково">
+        </div>
+      </div>
+
+      <div class="workspace-bottom">
+        <div class="progress-area">
+          <div class="progress-label">
+            <span id="progress-caption">Завантаження мовного файлу…</span>
+            <span id="progress-value">—</span>
+          </div>
+          <div class="progress-track" role="progressbar" aria-label="Готовність перекладу" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-track">
+            <span id="progress-fill"></span>
+          </div>
+        </div>
+        <div class="action-group">
+          <button class="button button-secondary" id="import-button" type="button">Імпортувати .lang</button>
+          <button class="button button-primary" id="download-button" type="button" disabled>Завантажити .lang</button>
+          <input id="file-input" type="file" accept=".lang,text/plain" hidden>
+        </div>
+      </div>
+      <p class="workspace-note" id="load-status" role="status" aria-live="polite">Завантаження англійського шаблону…</p>
+    </section>
+
+    <section class="summary" aria-label="Стан перекладу">
+      <div class="summary-item"><strong id="translated-count">—</strong><span>перекладено</span></div>
+      <div class="summary-item"><strong id="missing-count">—</strong><span>не перекладено</span></div>
+      <div class="summary-item"><strong id="warning-count">—</strong><span>помилок формату</span></div>
+      <button class="text-button" id="reset-button" type="button">Відновити файл із GitHub</button>
+    </section>
+
+    <section class="editor" aria-label="Рядки перекладу">
+      <div class="editor-toolbar">
+        <div class="search-field">
+          <label class="sr-only" for="search-input">Пошук рядків</label>
+          <span aria-hidden="true" class="search-icon">⌕</span>
+          <input id="search-input" type="search" placeholder="Пошук за ключем, оригіналом або перекладом…">
+        </div>
+        <div class="filters">
+          <div class="field compact-field">
+            <label class="sr-only" for="status-filter">Стан рядка</label>
+            <select id="status-filter">
+              <option value="all">Усі рядки</option>
+              <option value="missing">Не перекладено</option>
+              <option value="translated">Перекладено</option>
+              <option value="warning">Перевірити формат</option>
+            </select>
+          </div>
+          <div class="field compact-field">
+            <label class="sr-only" for="section-filter">Розділ</label>
+            <select id="section-filter">
+              <option value="all">Усі розділи</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="column-heading">
+        <span>Ключ та англійський оригінал</span>
+        <span>Переклад</span>
+      </div>
+      <div id="translation-list" class="translation-list">
+        <div class="loading-panel">Підготовка перекладача…</div>
+      </div>
+      <div class="list-footer" id="result-count"></div>
+    </section>
+
+    <section class="guidance">
+      <h2>Що важливо під час перекладу</h2>
+      <ul>
+        <li>Не змінюй ключі на кшталт <code>ArchiveUnpacker.openToolStripMenuItem</code> — перекладається лише значення після знака <code>=</code>.</li>
+        <li>Залишай на місці параметри <code>{0}</code>, <code>{1}</code> та інші плейсхолдери. Вони підставляються програмою під час роботи.</li>
+        <li>Для перенесення рядка використовуй послідовність <code>\n</code>, а не справжній перехід на новий рядок.</li>
+        <li>Порожні значення дозволені: TTG Tools автоматично використає англійський текст, якщо переклад відсутній.</li>
+      </ul>
+      <p class="privacy-note">Сторінка не надсилає переклади на сервер. Чернетка зберігається локально у сховищі браузера. Для передавання перекладу завантаж файл і додай його до папки Languages на GitHub.</p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>TTG Tools Translation Workspace</span>
+    <a href="https://github.com/danils0/TTG-Tools" target="_blank" rel="noreferrer">Вихідний код проєкту ↗</a>
+  </footer>
+</body>
+</html>
