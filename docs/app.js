@@ -213,11 +213,25 @@
     };
   }
 
-  async function fetchText(url) {
-    var response = await fetch(url, { cache: "no-store" });
+  async function fetchText(fileName) {
+    var apiUrl = "https://api.github.com/repos/" + OWNER + "/" + REPO +
+      "/contents/" + LANGUAGE_DIR + encodeURIComponent(fileName) +
+      "?ref=" + encodeURIComponent(BRANCH_PATH);
+    var response = await fetch(apiUrl, {
+      method: "GET",
+      headers: { "Accept": "application/vnd.github+json" },
+      cache: "no-store"
+    });
     if (response.status === 404) return null;
-    if (!response.ok) throw new Error("HTTP " + response.status);
-    return await response.text();
+    if (!response.ok) throw new Error("GitHub API HTTP " + response.status);
+    var file = await response.json();
+    if (file.encoding !== "base64" || !file.content) {
+      throw new Error("GitHub повернув файл у невідомому форматі.");
+    }
+    var binary = atob(file.content.replace(/\\s/g, ""));
+    var bytes = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+    return new TextDecoder("utf-8").decode(bytes);
   }
 
   async function loadReference(code) {
@@ -231,7 +245,7 @@
     }
     setStatus("Завантаження мови для порівняння: " + code + "…");
     try {
-      var content = await fetchText(RAW_BASE + encodeURIComponent(code) + ".lang");
+      var content = await fetchText(code + ".lang");
       if (content === null) throw new Error("Файл " + code + ".lang відсутній.");
       var parsed = parseLanguageFile(content);
       state.entries.forEach(function (entry) {
@@ -426,13 +440,16 @@
     updateLanguageOptions();
     try {
       setStatus("Завантаження англійського шаблону…");
-      var source = await fetchText(RAW_BASE + "en.lang");
+      var source = await fetchText("en.lang");
       if (source === null) throw new Error("Не знайдено master/Languages/en.lang у вибраній гілці.");
       state.sourceLines = source.replace(/^\uFEFF/, "").split(/\r\n|\n|\r/);
       state.newline = source.indexOf("\r\n") !== -1 ? "\r\n" : "\n";
       state.entries = parseLanguageFile(source).entries;
       populateSections();
       await loadTarget("uk", true);
+      if (el.referenceLanguage.value) {
+        await loadReference(el.referenceLanguage.value);
+      }
       renderEntries();
     } catch (error) {
       setStatus(error.message + " Перевір доступність GitHub Pages та підключення до мережі.", "error");
