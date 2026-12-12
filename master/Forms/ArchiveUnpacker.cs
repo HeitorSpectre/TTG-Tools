@@ -1977,6 +1977,9 @@ namespace TTG_Tools
                 string ext = Path.GetExtension(path).ToLowerInvariant();
                 if (ext != ".ttarch" && ext != ".ttarch2") continue;
 
+                inst.ttarch = null;
+                inst.ttarch2 = null;
+
                 string error = null;
                 cliErrorSink = e => error = e;
                 File.WriteAllText(logPath + ".current", path); //names the culprit if a native crash kills the run
