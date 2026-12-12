@@ -15,8 +15,8 @@
   };
 
   var state = {
-    sourceText: "", sourceLines: [], entries: [], values: new Map(),
-    code: "uk", ready: false, newline: "\n"
+    sourceLines: [], entries: [], values: new Map(), referenceValues: new Map(),
+    code: "uk", referenceCode: "", ready: false, newline: "\n"
   };
   var el = {};
   function byId(id) { return document.getElementById(id); }
@@ -92,19 +92,24 @@
     return sameTokens(entry.original, value) ? "translated" : "warning";
   }
 
-  function updateEntryStatus(card, entry) {
+  function updateEntryStatus(row, entry) {
     var status = getEntryStatus(entry);
-    card.setAttribute("data-status", status);
-    var label = card.querySelector(".entry-status");
+    row.setAttribute("data-status", status);
+    var label = row.querySelector(".entry-status");
     if (status === "missing") label.textContent = "Не перекладено";
     else if (status === "warning") label.textContent = "Перевір плейсхолдери або керівні послідовності";
     else label.textContent = "Готово";
   }
 
-  function updateTargetColumnHeading() {
-    if (!el.targetColumnHeading) return;
-    var name = el.languageName.value.trim() || el.languageCode.value.trim() || "Переклад";
-    el.targetColumnHeading.textContent = name + " — переклад";
+  function updateLanguageOptions() {
+    var referenceCode = el.referenceLanguage.value;
+    var targetCode = el.targetLanguage.value;
+    Array.from(el.referenceLanguage.options).forEach(function (option) {
+      option.disabled = !!option.value && option.value === targetCode;
+    });
+    Array.from(el.targetLanguage.options).forEach(function (option) {
+      option.disabled = !!option.value && option.value === referenceCode;
+    });
   }
 
   function updateSummary() {
@@ -143,8 +148,9 @@
     var shown = [];
     state.entries.forEach(function (entry) {
       var translated = state.values.get(entry.key) || "";
+      var reference = state.referenceValues.get(entry.key) || "";
       var status = getEntryStatus(entry);
-      var text = (entry.key + " " + entry.original + " " + translated).toLocaleLowerCase();
+      var text = (entry.key + " " + entry.original + " " + reference + " " + translated).toLocaleLowerCase();
       if (query && text.indexOf(query) === -1) return;
       if (wantedStatus !== "all" && status !== wantedStatus) return;
       if (wantedSection !== "all" && entry.section !== wantedSection) return;
@@ -152,7 +158,7 @@
     });
 
     if (!shown.length) {
-      el.translationList.innerHTML = '<tr><td class="empty-state" colspan="2">Нічого не знайдено. Спробуй змінити пошуковий запит або фільтри.</td></tr>';
+      el.translationList.innerHTML = '<tr><td class="empty-state" colspan="3">Нічого не знайдено. Спробуй змінити пошуковий запит або фільтри.</td></tr>';
       el.resultCount.textContent = "0 рядків";
       return;
     }
@@ -161,9 +167,10 @@
     shown.forEach(function (entry) {
       if (entry.section !== visibleSection) {
         visibleSection = entry.section;
-        html.push('<tr class="section-row"><th colspan="2" scope="rowgroup">' + escapeHtml(visibleSection) + "</th></tr>");
+        html.push('<tr class="section-row"><th colspan="3" scope="rowgroup">' + escapeHtml(visibleSection) + "</th></tr>");
       }
       var translated = state.values.get(entry.key) || "";
+      var reference = state.referenceValues.get(entry.key) || "";
       var status = getEntryStatus(entry);
       var statusLabel = status === "missing" ? "Не перекладено" :
         (status === "warning" ? "Перевір плейсхолдери або керівні послідовності" : "Готово");
@@ -171,6 +178,8 @@
         '<tr class="entry" data-key="' + escapeHtml(entry.key) + '" data-status="' + status + '">' +
           '<td class="source-cell"><code class="entry-key">' + escapeHtml(entry.key) + "</code>" +
           '<div class="original-text">' + escapeHtml(entry.original) + "</div></td>" +
+          '<td class="reference-cell"><div class="reference-text' + (reference ? "" : " is-empty") + '">' +
+          (reference ? escapeHtml(reference) : "—") + "</div></td>" +
           '<td class="translation-cell"><textarea class="translation-input" rows="2" data-key="' +
           escapeHtml(entry.key) + '" aria-label="Переклад для ' + escapeHtml(entry.key) + '">' +
           escapeHtml(translated) + "</textarea><div class=\"entry-status\">" +
@@ -211,11 +220,43 @@
     return await response.text();
   }
 
+  async function loadReference(code) {
+    state.referenceCode = code;
+    state.referenceValues = new Map();
+    updateLanguageOptions();
+    if (!code) {
+      renderEntries();
+      setStatus("Обери мову в середній колонці, щоб бачити її переклад поруч з оригіналом.");
+      return;
+    }
+    setStatus("Завантаження мови для порівняння: " + code + "…");
+    try {
+      var content = await fetchText(RAW_BASE + encodeURIComponent(code) + ".lang");
+      if (content === null) throw new Error("Файл " + code + ".lang відсутній.");
+      var parsed = parseLanguageFile(content);
+      state.entries.forEach(function (entry) {
+        state.referenceValues.set(entry.key, parsed.values.get(entry.key) || "");
+      });
+      renderEntries();
+      setStatus("Мову для порівняння завантажено: " + (LANGUAGE_NAMES[code] || code) + ".", "success");
+    } catch (error) {
+      renderEntries();
+      setStatus("Не вдалося завантажити мову для порівняння: " + error.message, "error");
+    }
+  }
+
   async function loadTarget(code, useDraft) {
     state.code = code;
+    el.targetLanguage.value = code;
     el.languageCode.value = code;
     el.languageName.value = LANGUAGE_NAMES[code] || "";
     el.author.value = "";
+    if (el.referenceLanguage.value === code) {
+      el.referenceLanguage.value = "";
+      state.referenceCode = "";
+      state.referenceValues = new Map();
+    }
+    updateLanguageOptions();
     setStatus("Завантаження " + code + ".lang…");
 
     var targetText;
@@ -247,8 +288,7 @@
         }
         if (typeof draft.languageName === "string") el.languageName.value = draft.languageName;
         if (typeof draft.author === "string") el.author.value = draft.author;
-        setStatus("Відновлено локальну чернетку. " +
-          (targetText ? "Оригінальний файл також завантажено." : "Це новий мовний файл."), "success");
+        setStatus("Відновлено локальну чернетку для " + code + ".", "success");
       } else if (targetText) {
         setStatus("Завантажено " + code + ".lang з репозиторію.");
       } else {
@@ -258,7 +298,7 @@
 
     state.ready = true;
     el.downloadButton.disabled = false;
-    updateTargetColumnHeading();
+    updateLanguageOptions();
     updateSummary();
     renderEntries();
   }
@@ -298,8 +338,15 @@
       });
       var metadata = getMetadata(parsed);
       if (metadata.languageName) el.languageName.value = metadata.languageName;
-      if (metadata.code) el.languageCode.value = metadata.code;
+      if (metadata.code) {
+        el.languageCode.value = metadata.code;
+        if (Array.from(el.targetLanguage.options).some(function (option) { return option.value === metadata.code; })) {
+          el.targetLanguage.value = metadata.code;
+          state.code = metadata.code;
+        }
+      }
       if (metadata.author) el.author.value = metadata.author;
+      updateLanguageOptions();
       updateSummary();
       renderEntries();
       saveDraft();
@@ -325,6 +372,9 @@
       try { await loadTarget(el.targetLanguage.value, true); }
       catch (error) { setStatus(error.message, "error"); }
     });
+    el.referenceLanguage.addEventListener("change", function () {
+      loadReference(el.referenceLanguage.value);
+    });
 
     el.translationList.addEventListener("input", function (event) {
       var input = event.target;
@@ -332,8 +382,8 @@
       var key = input.getAttribute("data-key");
       state.values.set(key, input.value);
       var entry = state.entries.find(function (item) { return item.key === key; });
-      var card = input.closest(".entry");
-      if (entry && card) updateEntryStatus(card, entry);
+      var row = input.closest(".entry");
+      if (entry && row) updateEntryStatus(row, entry);
       updateSummary();
       saveDraft();
     });
@@ -341,11 +391,7 @@
     el.searchInput.addEventListener("input", renderEntries);
     el.statusFilter.addEventListener("change", renderEntries);
     el.sectionFilter.addEventListener("change", renderEntries);
-    el.languageName.addEventListener("input", function () {
-      updateTargetColumnHeading();
-      saveDraft();
-    });
-    [el.languageCode, el.author].forEach(function (control) {
+    [el.languageName, el.languageCode, el.author].forEach(function (control) {
       control.addEventListener("input", saveDraft);
     });
 
@@ -362,9 +408,10 @@
 
   async function init() {
     el = {
-      targetLanguage: byId("target-language"), languageName: byId("language-name"),
-      languageCode: byId("language-code"), author: byId("translator-name"),
-      targetColumnHeading: byId("target-column-heading"),
+      targetLanguage: byId("target-language"),
+      referenceLanguage: byId("reference-language"),
+      languageName: byId("language-name"), languageCode: byId("language-code"),
+      author: byId("translator-name"),
       progressCaption: byId("progress-caption"), progressValue: byId("progress-value"),
       progressFill: byId("progress-fill"), progressTrack: byId("progress-track"),
       loadStatus: byId("load-status"), translatedCount: byId("translated-count"),
@@ -376,19 +423,20 @@
       resultCount: byId("result-count")
     };
     attachEvents();
+    updateLanguageOptions();
     try {
       setStatus("Завантаження англійського шаблону…");
       var source = await fetchText(RAW_BASE + "en.lang");
       if (source === null) throw new Error("Не знайдено master/Languages/en.lang у вибраній гілці.");
-      state.sourceText = source;
       state.sourceLines = source.replace(/^\uFEFF/, "").split(/\r\n|\n|\r/);
       state.newline = source.indexOf("\r\n") !== -1 ? "\r\n" : "\n";
       state.entries = parseLanguageFile(source).entries;
       populateSections();
       await loadTarget("uk", true);
+      renderEntries();
     } catch (error) {
       setStatus(error.message + " Перевір доступність GitHub Pages та підключення до мережі.", "error");
-      el.translationList.innerHTML = '<div class="empty-state">Не вдалося завантажити мовний шаблон. Онови сторінку або відкрий англійський файл безпосередньо на GitHub.</div>';
+      el.translationList.innerHTML = '<tr><td class="empty-state" colspan="3">Не вдалося завантажити мовний шаблон. Онови сторінку або відкрий англійський файл безпосередньо на GitHub.</td></tr>';
     }
   }
 
