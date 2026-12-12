@@ -111,12 +111,18 @@
         </div>
       </div>
 
-      <div class="column-heading">
-        <span>Ключ та англійський оригінал</span>
-        <span>Переклад</span>
-      </div>
-      <div id="translation-list" class="translation-list">
-        <div class="loading-panel">Підготовка перекладача…</div>
+      <div class="table-wrap">
+        <table class="translation-table">
+          <thead>
+            <tr>
+              <th scope="col">English — оригінал</th>
+              <th scope="col" id="target-column-heading">Українська — переклад</th>
+            </tr>
+          </thead>
+          <tbody id="translation-list">
+            <tr><td class="loading-panel" colspan="2">Підготовка перекладача…</td></tr>
+          </tbody>
+        </table>
       </div>
       <div class="list-footer" id="result-count"></div>
     </section>
