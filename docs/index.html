@@ -22,36 +22,19 @@
     <section class="intro">
       <p class="eyebrow">Локалізація TTG Tools</p>
       <h1>Переклад інтерфейсу</h1>
-      <p class="intro-text">Англійський оригінал і переклад поруч. Зміни зберігаються у цьому браузері, а готовий мовний файл можна завантажити та додати до репозиторію.</p>
+      <p class="intro-text">Порівнюй англійський оригінал із перекладом будь-якою доступною мовою та вписуй власний варіант у третю колонку.</p>
     </section>
 
     <section class="workspace" aria-label="Налаштування перекладу">
       <div class="workspace-top">
-        <div class="field language-field">
-          <label for="target-language">Мова перекладу</label>
-          <select id="target-language">
-            <option value="uk">Українська — новий переклад</option>
-            <option value="de">Deutsch</option>
-            <option value="es-419">Español (Latinoamérica)</option>
-            <option value="es-ES">Español (España)</option>
-            <option value="fr">Français</option>
-            <option value="it">Italiano</option>
-            <option value="ja">日本語</option>
-            <option value="pt-BR">Português (Brasil)</option>
-            <option value="pt-PT">Português (Portugal)</option>
-            <option value="ru">Русский</option>
-            <option value="tr">Türkçe</option>
-            <option value="zh-CN">简体中文</option>
-            <option value="zh-TW">繁體中文</option>
-          </select>
-        </div>
+
         <div class="field">
-          <label for="language-name">Назва мови у програмі</label>
+          <label for="language-name">Назва цільової мови у програмі</label>
           <input id="language-name" type="text" value="Українська" maxlength="80">
         </div>
         <div class="field code-field">
-          <label for="language-code">Код файлу</label>
-          <input id="language-code" type="text" value="uk" maxlength="12" spellcheck="false">
+          <label for="language-code">Код цільового файлу</label>
+          <input id="language-code" type="text" value="uk" maxlength="12" spellcheck="false" readonly>
         </div>
         <div class="field">
           <label for="translator-name">Автор перекладу</label>
@@ -115,12 +98,47 @@
         <table class="translation-table">
           <thead>
             <tr>
-              <th scope="col">English — оригінал</th>
-              <th scope="col" id="target-column-heading">Українська — переклад</th>
+              <th scope="col" class="original-heading">Оригінал <span>English</span></th>
+              <th scope="col">
+                <label class="table-select-label" for="reference-language">Мова для порівняння</label>
+                <select id="reference-language" class="table-language-select">
+                  <option value="">Обери мову…</option>
+                  <option value="de">Deutsch</option>
+                  <option value="es-419">Español (Latinoamérica)</option>
+                  <option value="es-ES">Español (España)</option>
+                  <option value="fr">Français</option>
+                  <option value="it">Italiano</option>
+                  <option value="ja">日本語</option>
+                  <option value="pt-BR">Português (Brasil)</option>
+                  <option value="pt-PT">Português (Portugal)</option>
+                  <option value="ru">Русский</option>
+                  <option value="tr">Türkçe</option>
+                  <option value="zh-CN">简体中文</option>
+                  <option value="zh-TW">繁體中文</option>
+                </select>
+              </th>
+              <th scope="col">
+                <label class="table-select-label" for="target-language">Мова, на яку перекладаємо</label>
+                <select id="target-language" class="table-language-select">
+                  <option value="uk">Українська — новий переклад</option>
+                  <option value="de">Deutsch</option>
+                  <option value="es-419">Español (Latinoamérica)</option>
+                  <option value="es-ES">Español (España)</option>
+                  <option value="fr">Français</option>
+                  <option value="it">Italiano</option>
+                  <option value="ja">日本語</option>
+                  <option value="pt-BR">Português (Brasil)</option>
+                  <option value="pt-PT">Português (Portugal)</option>
+                  <option value="ru">Русский</option>
+                  <option value="tr">Türkçe</option>
+                  <option value="zh-CN">简体中文</option>
+                  <option value="zh-TW">繁體中文</option>
+                </select>
+              </th>
             </tr>
           </thead>
           <tbody id="translation-list">
-            <tr><td class="loading-panel" colspan="2">Підготовка перекладача…</td></tr>
+            <tr><td class="loading-panel" colspan="3">Підготовка перекладача…</td></tr>
           </tbody>
         </table>
       </div>
