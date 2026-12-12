@@ -32,7 +32,7 @@ a { color: inherit; }
 h1 { margin: 0; font-size: clamp(27px, 4vw, 36px); line-height: 1.15; font-weight: 650; letter-spacing: -.045em; }
 .intro-text { max-width: 720px; margin: 12px 0 0; color: #59636e; font-size: 15px; line-height: 1.6; }
 .workspace { padding: 20px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
-.workspace-top { display: grid; grid-template-columns: 1.35fr 1.15fr .55fr 1fr; gap: 14px; }
+.workspace-top { display: grid; grid-template-columns: 1.25fr .65fr 1fr; gap: 14px; }
 .field { display: flex; min-width: 0; flex-direction: column; gap: 6px; }
 .field label { color: #555f6a; font-size: 12px; font-weight: 600; }
 .field input, .field select, .search-field input, .compact-field select {
