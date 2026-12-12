@@ -39,8 +39,8 @@ namespace TTG_Tools
             CleanupStaleDragFolders();
         }
 
-        private static ClassesStructs.TtarchClass ttarch;
-        private static ClassesStructs.Ttarch2Class ttarch2;
+        private ClassesStructs.TtarchClass ttarch;
+        private ClassesStructs.Ttarch2Class ttarch2;
         private bool decrypt = false;
         private byte[] key = null;
 
@@ -858,34 +858,30 @@ namespace TTG_Tools
             }
         }
 
-        private static byte[] decompressBlock(byte[] bytes, int algorithmCompress)
+        private static byte[] decompressBlock(byte[] bytes, int algorithmCompress, uint chunkSize)
         {
             try
             {
-                byte[] retBuf = null;
-
-                if(algorithmCompress == -1)
+                if (algorithmCompress == -1)
                 {
-                    retBuf = decompressBlock(bytes);
+                    int detectedAlgorithm = -1;
+                    return decompressBlock(bytes, ref detectedAlgorithm, chunkSize);
                 }
 
                 switch (algorithmCompress)
                 {
                     case 0:
-                        retBuf = ZLibDecompressor(bytes);
-                        break;
+                        return ZLibDecompressor(bytes);
 
                     case 1:
-                        retBuf = DeflateDecompressor(bytes);
-                        break;
+                        return DeflateDecompressor(bytes);
 
                     case 2:
-                        retBuf = OodleDecompressor(bytes);
-                        break;
-                        
-                }
+                        return OodleDecompressor(bytes, chunkSize);
 
-                return retBuf;
+                    default:
+                        return null;
+                }
             }
             catch
             {
@@ -893,39 +889,35 @@ namespace TTG_Tools
             }
         }
 
-        private static byte[] decompressBlock(byte[] bytes)
+        // Detect the compression algorithm without relying on whichever archive happened to be
+        // opened most recently. The selected algorithm is stored on the archive being read.
+        private static byte[] decompressBlock(byte[] bytes, ref int algorithmCompress, uint chunkSize)
         {
             try
             {
                 byte[] buf = ZLibDecompressor(bytes);
-                if (ttarch != null) ttarch.compressAlgorithm = 0;
-                else ttarch2.compressAlgorithm = 0;
+                algorithmCompress = 0;
                 return buf;
             }
             catch
             {
                 try
                 {
-                    //Try deflate decompress
                     byte[] buf = DeflateDecompressor(bytes);
-                    if (ttarch != null) ttarch.compressAlgorithm = 1;
-                    else ttarch2.compressAlgorithm = 1;
+                    algorithmCompress = 1;
                     return buf;
                 }
                 catch
                 {
                     try
                     {
-                        byte[] buf = OodleDecompressor(bytes);
-                        if (ttarch != null) ttarch.compressAlgorithm = -1;
-                        else ttarch2.compressAlgorithm = 2;
+                        byte[] buf = OodleDecompressor(bytes, chunkSize);
+                        algorithmCompress = 2;
                         return buf;
                     }
                     catch
                     {
-                        //Else return empty bytes
-                        if (ttarch != null) ttarch.compressAlgorithm = -1; //Unknown algorithm
-                        else ttarch2.compressAlgorithm = -1;
+                        algorithmCompress = -1;
                         return null;
                     }
                 }
@@ -970,27 +962,21 @@ namespace TTG_Tools
             return retBytes;
         }
 
-        private static byte[] OodleDecompressor(byte[] bytes)
+        private static byte[] OodleDecompressor(byte[] bytes, uint chunkSize)
         {
-            byte[] retBytes = new byte[bytes.Length];
-
             long bufSize = bytes.Length;
-            long decBufSize = bytes.Length;
-            if (ttarch2 != null)
-            {
-                decBufSize = ttarch2.chunkSize;
-                retBytes = new byte[decBufSize];
-            }
+            long decBufSize = chunkSize > 0 ? chunkSize : bytes.Length;
+            byte[] retBytes = new byte[decBufSize];
 
             int size = (int)OodleTools.Imports.OodleLZ_Decompress(bytes, bufSize, retBytes, decBufSize, 1, 0, 0, 0, 0, 0, 0, 0, 0, 3); //fuzzSafe
+            if (size <= 0 || size > retBytes.Length) return null;
 
             byte[] tmp = new byte[size];
             Array.Copy(retBytes, 0, tmp, 0, tmp.Length);
-
             return tmp;
         }
 
-        private static void ReadTtarchFileTable(byte[] header, byte[] key, BinaryReader br)
+        private void ReadTtarchFileTable(byte[] header, byte[] key, BinaryReader br)
         {
             using (MemoryStream ms = new MemoryStream(header))
             {
@@ -1109,7 +1095,7 @@ namespace TTG_Tools
 
         //Returns the length of an unencrypted directory table starting at the current position,
         //or -1 when the bytes don't look like one.
-        private static long GetPlainTtarchHeaderEnd(BinaryReader br)
+        private long GetPlainTtarchHeaderEnd(BinaryReader br)
         {
             try
             {
@@ -1277,7 +1263,7 @@ namespace TTG_Tools
 
                 if(ttarch.version >= 7 && val == 2)
                 {
-                    header = decompressBlock(header);
+                    header = decompressBlock(header, ref ttarch.compressAlgorithm, 0);
                 }
 
                 if(encryption == 1)
@@ -1300,7 +1286,7 @@ namespace TTG_Tools
                         tmp = dec.Crypt_ECB(tmp, ttarch.version, true);
                     }
 
-                    decompressBlock(tmp);
+                    decompressBlock(tmp, ref ttarch.compressAlgorithm, 0);
                 }
 
                 ReadTtarchFileTable(header, key, br);
@@ -1452,7 +1438,7 @@ namespace TTG_Tools
                         tmp = dec.Crypt_ECB(tmp, 7, true);
                     }
 
-                    tmp = decompressBlock(tmp, ttarch2.compressAlgorithm);
+                    tmp = decompressBlock(tmp, ttarch2.compressAlgorithm, ttarch2.chunkSize);
 
                     int suboff = 0;
                     uint filesCount = 0;
@@ -1501,7 +1487,7 @@ namespace TTG_Tools
                                     tmp = dec.Crypt_ECB(tmp, 7, true);
                                 }
 
-                                tmp = decompressBlock(tmp, ttarch2.compressAlgorithm);
+                                tmp = decompressBlock(tmp, ttarch2.compressAlgorithm, ttarch2.chunkSize);
 
                                 ms.Write(tmp, 0, tmp.Length);
                             }
@@ -1991,6 +1977,9 @@ namespace TTG_Tools
                 string ext = Path.GetExtension(path).ToLowerInvariant();
                 if (ext != ".ttarch" && ext != ".ttarch2") continue;
 
+                inst.ttarch = null;
+                inst.ttarch2 = null;
+
                 string error = null;
                 cliErrorSink = e => error = e;
                 File.WriteAllText(logPath + ".current", path); //names the culprit if a native crash kills the run
@@ -2002,15 +1991,15 @@ namespace TTG_Tools
 
                     if (ext == ".ttarch")
                     {
-                        ttarch = new ClassesStructs.TtarchClass();
+                        inst.ttarch = new ClassesStructs.TtarchClass();
                         read1.Invoke(inst, new object[] { path, key });
-                        if (ttarch == null && error == null) error = "null archive";
+                        if (inst.ttarch == null && error == null) error = "null archive";
                     }
                     else
                     {
-                        ttarch2 = new ClassesStructs.Ttarch2Class();
+                        inst.ttarch2 = new ClassesStructs.Ttarch2Class();
                         read2.Invoke(inst, new object[] { path, key });
-                        if (ttarch2 == null && error == null) error = "null archive";
+                        if (inst.ttarch2 == null && error == null) error = "null archive";
                     }
                 }
                 catch (Exception ex)
@@ -2033,26 +2022,26 @@ namespace TTG_Tools
 
         public static void ExtractTtarchCli(string archivePath, string outputDir, byte[] key)
         {
-            ttarch = new ClassesStructs.TtarchClass();
             var inst = (ArchiveUnpacker)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(ArchiveUnpacker));
+            inst.ttarch = new ClassesStructs.TtarchClass();
             var read = typeof(ArchiveUnpacker).GetMethod("ReadHeaderTtarch", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
             read.Invoke(inst, new object[] { archivePath, key });
-            if (ttarch == null) throw new Exception("Failed to read header");
+            if (inst.ttarch == null) throw new Exception("Failed to read header");
             if (!Directory.Exists(outputDir)) Directory.CreateDirectory(outputDir);
-            int chunkSz = ttarch.chunkSize * 1024;
+            int chunkSz = inst.ttarch.chunkSize * 1024;
             using (var fs = OpenArchiveReadStream(archivePath))
             using (var br = new BinaryReader(fs))
             {
-                for (int i = 0; i < ttarch.files.Length; i++)
+                for (int i = 0; i < inst.ttarch.files.Length; i++)
                 {
-                    byte[] data = getTtarchFile(ttarch, ttarch.files[i], key, chunkSz, br);
-                    if (data == null) { Console.WriteLine("FAIL: " + ttarch.files[i].fileName); continue; }
-                    string outPath = Path.Combine(outputDir, ttarch.files[i].fileName);
+                    byte[] data = getTtarchFile(inst.ttarch, inst.ttarch.files[i], key, chunkSz, br);
+                    if (data == null) { Console.WriteLine("FAIL: " + inst.ttarch.files[i].fileName); continue; }
+                    string outPath = Path.Combine(outputDir, inst.ttarch.files[i].fileName);
                     File.WriteAllBytes(ToLongPath(outPath), data); //Some old file names (Bone) exceed MAX_PATH
-                    if (i % 1000 == 0) Console.WriteLine("extracted " + i + "/" + ttarch.files.Length);
+                    if (i % 1000 == 0) Console.WriteLine("extracted " + i + "/" + inst.ttarch.files.Length);
                 }
             }
-            Console.WriteLine("Extract done: " + ttarch.files.Length + " files");
+            Console.WriteLine("Extract done: " + inst.ttarch.files.Length + " files");
         }
 
         private static byte[] getTtarchFile(ClassesStructs.TtarchClass ttarch, ClassesStructs.TtarchClass.ttarchFiles file, byte[] key, int chunkSz, BinaryReader br)
@@ -2106,7 +2095,7 @@ namespace TTG_Tools
 
                             if (tmp.Length != chunkSz)
                             {
-                                tmp = decompressBlock(tmp, ttarch.compressAlgorithm);
+                                tmp = decompressBlock(tmp, ttarch.compressAlgorithm, 0);
                             }
 
                             mbw.Write(tmp);
@@ -2192,7 +2181,7 @@ namespace TTG_Tools
                         }
                         else
                         {
-                            tmp = decompressBlock(tmp, ttarch2.compressAlgorithm);
+                            tmp = decompressBlock(tmp, ttarch2.compressAlgorithm, ttarch2.chunkSize);
 
                             if (tmp == null || tmp.Length == 0)
                             {
@@ -2256,16 +2245,47 @@ namespace TTG_Tools
             }
         }
 
+        private async Task OpenArchiveFiles(string[] filePaths)
+        {
+            if (filePaths == null || filePaths.Length == 0) return;
+
+            List<string> archivePaths = filePaths
+                .Where(path =>
+                {
+                    if (string.IsNullOrWhiteSpace(path)) return false;
+                    string extension = Path.GetExtension(path).ToLowerInvariant();
+                    return extension == ".ttarch" || extension == ".ttarch2" || extension == ".obb";
+                })
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (archivePaths.Count == 0) return;
+
+            // Reuse this window for the first archive. Every additional archive gets its own
+            // window so its file list, preview, filters and encryption key remain independent.
+            await OpenArchiveFile(archivePaths[0]);
+
+            for (int i = 1; i < archivePaths.Count; i++)
+            {
+                ArchiveUnpacker window = new ArchiveUnpacker();
+                window.Show();
+                await window.OpenArchiveFile(archivePaths[i]);
+            }
+        }
+
         private async void openToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            OpenFileDialog ofd = new OpenFileDialog();
+            using (OpenFileDialog ofd = new OpenFileDialog())
+            {
                 ofd.Filter = Loc.T(
                     "ArchiveUnpacker.openFilter",
                     "All supported files (*.ttarch, *.ttarch2, *.obb) | *.ttarch;*.ttarch2;*.obb| TTARCH archives (*.ttarch) | *.ttarch| TTARCH2/OBB archives (*.ttarch2;*.obb) | *.ttarch2;*.obb");
+                ofd.Multiselect = true;
 
-            if (ofd.ShowDialog() == DialogResult.OK)
-            {
-                await OpenArchiveFile(ofd.FileName);
+                if (ofd.ShowDialog() == DialogResult.OK)
+                {
+                    await OpenArchiveFiles(ofd.FileNames);
+                }
             }
         }
 
@@ -2481,7 +2501,7 @@ namespace TTG_Tools
             string[] files = (string[])e.Data.GetData(DataFormats.FileDrop);
             if (files == null || files.Length == 0) return;
 
-            await OpenArchiveFile(files[0]);
+            await OpenArchiveFiles(files);
         }
 
         #region Drag selected archive files to Windows Explorer
