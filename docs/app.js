@@ -101,6 +101,12 @@
     else label.textContent = "Готово";
   }
 
+  function updateTargetColumnHeading() {
+    if (!el.targetColumnHeading) return;
+    var name = el.languageName.value.trim() || el.languageCode.value.trim() || "Переклад";
+    el.targetColumnHeading.textContent = name + " — переклад";
+  }
+
   function updateSummary() {
     var translated = 0, missing = 0, warnings = 0;
     state.entries.forEach(function (entry) {
@@ -146,7 +152,7 @@
     });
 
     if (!shown.length) {
-      el.translationList.innerHTML = '<div class="empty-state">Нічого не знайдено. Спробуй змінити пошуковий запит або фільтри.</div>';
+      el.translationList.innerHTML = '<tr><td class="empty-state" colspan="2">Нічого не знайдено. Спробуй змінити пошуковий запит або фільтри.</td></tr>';
       el.resultCount.textContent = "0 рядків";
       return;
     }
@@ -155,20 +161,20 @@
     shown.forEach(function (entry) {
       if (entry.section !== visibleSection) {
         visibleSection = entry.section;
-        html.push('<div class="section-heading">' + escapeHtml(visibleSection) + "</div>");
+        html.push('<tr class="section-row"><th colspan="2" scope="rowgroup">' + escapeHtml(visibleSection) + "</th></tr>");
       }
       var translated = state.values.get(entry.key) || "";
       var status = getEntryStatus(entry);
       var statusLabel = status === "missing" ? "Не перекладено" :
         (status === "warning" ? "Перевір плейсхолдери або керівні послідовності" : "Готово");
       html.push(
-        '<article class="entry" data-key="' + escapeHtml(entry.key) + '" data-status="' + status + '">' +
-          '<div class="entry-source"><code class="entry-key">' + escapeHtml(entry.key) + "</code>" +
-          '<div class="original-text">' + escapeHtml(entry.original) + "</div></div>" +
-          '<div class="entry-edit"><textarea class="translation-input" rows="2" data-key="' +
+        '<tr class="entry" data-key="' + escapeHtml(entry.key) + '" data-status="' + status + '">' +
+          '<td class="source-cell"><code class="entry-key">' + escapeHtml(entry.key) + "</code>" +
+          '<div class="original-text">' + escapeHtml(entry.original) + "</div></td>" +
+          '<td class="translation-cell"><textarea class="translation-input" rows="2" data-key="' +
           escapeHtml(entry.key) + '" aria-label="Переклад для ' + escapeHtml(entry.key) + '">' +
           escapeHtml(translated) + "</textarea><div class=\"entry-status\">" +
-          escapeHtml(statusLabel) + "</div></div></article>"
+          escapeHtml(statusLabel) + "</div></td></tr>"
       );
     });
     el.translationList.innerHTML = html.join("");
@@ -252,6 +258,7 @@
 
     state.ready = true;
     el.downloadButton.disabled = false;
+    updateTargetColumnHeading();
     updateSummary();
     renderEntries();
   }
@@ -334,7 +341,11 @@
     el.searchInput.addEventListener("input", renderEntries);
     el.statusFilter.addEventListener("change", renderEntries);
     el.sectionFilter.addEventListener("change", renderEntries);
-    [el.languageName, el.languageCode, el.author].forEach(function (control) {
+    el.languageName.addEventListener("input", function () {
+      updateTargetColumnHeading();
+      saveDraft();
+    });
+    [el.languageCode, el.author].forEach(function (control) {
       control.addEventListener("input", saveDraft);
     });
 
@@ -353,6 +364,7 @@
     el = {
       targetLanguage: byId("target-language"), languageName: byId("language-name"),
       languageCode: byId("language-code"), author: byId("translator-name"),
+      targetColumnHeading: byId("target-column-heading"),
       progressCaption: byId("progress-caption"), progressValue: byId("progress-value"),
       progressFill: byId("progress-fill"), progressTrack: byId("progress-track"),
       loadStatus: byId("load-status"), translatedCount: byId("translated-count"),
